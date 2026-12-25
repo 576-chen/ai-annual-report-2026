@@ -133,6 +133,7 @@ code{font:500 12px var(--mono);color:var(--teal);background:rgba(143,166,255,.08
 }
 @keyframes foil{0%,100%{background-position:0% 50%}50%{background-position:100% 50%}}
 .hero-lead{color:var(--dim);font-size:clamp(16px,1.7vw,20px);margin-top:24px;max-width:54ch}
+.hero-hint{display:inline-block;margin-top:14px;font:700 clamp(15px,1.55vw,19px)/1.45 var(--sans);letter-spacing:.01em}
 .cta{display:flex;flex-wrap:wrap;gap:12px;margin-top:34px}
 .hero-meta{display:flex;flex-wrap:wrap;gap:8px 22px;margin-top:26px;color:var(--faint);font-size:13px}
 .hero-meta span{display:inline-flex;align-items:center;gap:8px}
@@ -491,8 +492,10 @@ details[open].hint summary::before{content:"−"}
       <p class="chap" style="margin-bottom:22px">AI ANNUAL DOSSIER</p>
       <h1>这一年，<br>你和 AI 的<span class="foil">全部对话</span></h1>
       <p class="hero-lead">把导出的 JSON 接进来，生成属于你的年度档案：365 天的星环、一天的波形、你的工具星系，以及一份可以下载的档案卡。数据只在浏览器本地解析。</p>
+      <p class="hero-hint foil">复制提示词可一键生成年度 json 文档</p>
       <div class="cta">
         <button type="button" class="btn primary" data-act="import" id="hero-import">接入我的数据</button>
+        <button type="button" class="btn" data-act="copy-prompt" id="hero-copy">点击复制提示词</button>
         <button type="button" class="btn" data-act="demo">先看演示数据</button>
         <button type="button" class="btn" data-act="clear" id="hero-clear" hidden>清空数据</button>
       </div>
@@ -639,6 +642,9 @@ details[open].hint summary::before{content:"−"}
     up: '<path d="M12 19V5M5 12l7-7 7 7"/>'
   };
   const icon = (name, cls) => `<svg class="${cls || ''}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name] || ''}</svg>`;
+
+  // 导出提示词（点击复制按钮写入剪贴板）
+  const COPY_PROMPT = "请把当前智能体平台的 2026 年使用记录导出为 ai_wrapped_2026.json，供我的年度报告导入。请实际读取你有权访问的历史会话和本机归档日志，并生成文件。\n【逐条消息的本地时间戳】\n1. 对每条用户消息和 AI 回复，读取这条消息自己的发送或创建时间。检查消息记录及其元数据中的 timestamp、created_at、create_time、sent_at 等字段。如果普通导出只有正文，请尝试在有权读取的原始会话日志中按消息 ID 匹配时间戳。\n2. 报告统一使用北京时间 Asia/Shanghai（UTC+08:00）。原始时间是 UTC、带其他时区偏移的日期或 Unix 秒／毫秒时间戳时，先解析原始时间，再转成北京时间。没有时区的时间字符串，只有在日志能确认其原始时区时才转换。\n3. 把转换后的时间直接写入 conversations[].messages[].timestamp，使用 YYYY-MM-DDTHH:mm:ss+08:00 格式。例如，2026-12-17T18:14:00Z 应写成 \"2026-12-18T02:14:00+08:00\"。用户消息和 AI 回复分别记录各自的时间。\n4. 找不到某条消息自己的时间时，把它的 timestamp 写为 null。禁止用会话创建时间、最后更新时间、导出时间或相邻消息时间填补。只有会话级时间时，在 data_quality_notes 中注明。\n5. 转换后再按北京时间划分年度。只统计 2026 年内已实际发生的记录，跨年会话只计入属于 2026 年的部分。缺失逐条时间但能从可靠元数据确认属于 2026 年的消息，可以计入消息总量，不能计入按小时或深夜统计。\n【统计规则】\n- 消息总数 = 用户消息数 + AI 回复数。排除系统提示、隐藏推理、工具内部消息和重复的流式分片。\n- 一条用户消息后收到至少一条 AI 回复，计一轮。连续 AI 回复只计在同一轮，未获回复的用户消息不计轮次。总轮次等于各会话轮次之和。\n- 输入与输出字符数按消息原文的 Unicode 字符计算，包含空格和标点。保留原文。\n- 会话起止时间使用可靠的会话记录，或该会话在 2026 年内首、末条可核验消息的时间，同样转成北京时间。\n- hourly_activity 按北京时间统计 0 至 23 时的消息数。daily_tokens 按北京时间日期汇总有真实用量记录的 Token。\n- 工具调用、缓存命中、生成速度和节省工时只填写有日志依据的数据。未知值用 null，确认为零时才写 0。top_keywords 可以留空。\n【JSON 结构】\n以下为结构模板，请用实际数据填充。DeepSeek Harness 的来源标识用 deepseek_harness，其他平台请使用对应标识。每条会话和消息都按数组中的结构写入。\n{\n\"source\": \"deepseek_harness\",\n\"year\": 2026,\n\"summary\": {\n\"total_sessions\": null,\n\"total_messages\": null,\n\"total_turns\": null,\n\"user_messages\": null,\n\"assistant_messages\": null,\n\"user_characters\": null,\n\"assistant_characters\": null,\n\"total_tokens\": null,\n\"total_duration_minutes\": null,\n\"active_days_count\": null,\n\"estimated_hours_saved\": null\n},\n\"sources\": {\n\"deepseek_harness\": {\n\"sessions\": null,\n\"messages\": null,\n\"tokens\": null\n}\n},\n\"hourly_activity\": [],\n\"peak_hour\": null,\n\"daily_tokens\": {},\n\"top_keywords\": [],\n\"conversations\": [\n{\n\"id\": \"真实会话 ID\",\n\"title\": \"真实会话标题\",\n\"started_at\": null,\n\"ended_at\": null,\n\"turns\": null,\n\"messages\": [\n{\n\"role\": \"user\",\n\"content\": \"用户消息原文\",\n\"timestamp\": null\n},\n{\n\"role\": \"assistant\",\n\"content\": \"AI 回复原文\",\n\"timestamp\": null,\n\"tool_calls\": null\n}\n]\n}\n],\n\"agent_metrics\": {\n\"tool_calls\": null,\n\"cache_hits\": null,\n\"cache_lookups\": null,\n\"tokens_per_second\": null,\n\"generated_tokens\": null,\n\"generation_seconds\": null,\n\"estimated_hours_saved\": null\n},\n\"data_quality_notes\": []\n}\n【保存与验证】\n将 UTF-8 纯 JSON 保存到我的“下载”目录，文件里不要加 Markdown 围栏或注释。写入后重新读取文件，确认 JSON 可解析，消息总数和轮次数与明细一致，并检查所有非空消息时间戳都以 +08:00 结尾。\n最后告诉我文件完整路径、会话数、消息数、总轮次，以及有本地时间戳的消息数、缺失时间戳的消息数、北京时间 00:00–05:59 的消息数。若找不到逐条时间，说明检查了哪些记录、实际能读到什么。如果完全无法读取历史，请直接说明，不要生成示例文件冒充结果。不要在聊天里复述消息正文。";
 
   const SOURCE_COLORS = {"doubao":"#4dd4c4","chatgpt":"#8fa6ff","claude":"#a78bfa","cursor":"#ff7a59","gemini":"#ffb454","deepseek":"#9ecf9a","windsurf":"#f08fa8"};
   const PALETTE = ["#4dd4c4","#8fa6ff","#a78bfa","#ff7a59","#ffb454","#9ecf9a","#f08fa8","#8d93b5"];
@@ -1900,6 +1906,26 @@ details[open].hint summary::before{content:"−"}
   function onAction(act, el) {
     switch (act) {
       case 'import': openModal(); break;
+      case 'copy-prompt': {
+        const ok = () => toast('已复制提示词，粘贴给任意 AI 即可生成 JSON');
+        const fail = () => toast('复制失败，请检查浏览器剪贴板权限');
+        const fallback = () => {
+          try {
+            const ta = document.createElement('textarea');
+            ta.value = COPY_PROMPT; ta.setAttribute('readonly', '');
+            ta.style.position = 'fixed'; ta.style.top = '0'; ta.style.left = '0'; ta.style.opacity = '0';
+            document.body.appendChild(ta); ta.focus(); ta.select();
+            let copied = false;
+            try { copied = document.execCommand('copy'); } catch (e) {}
+            ta.remove();
+            copied ? ok() : fail();
+          } catch (e) { fail(); }
+        };
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(COPY_PROMPT).then(ok, fallback);
+        } else fallback();
+        break;
+      }
       case 'pick': { const fi = $('#file-input'); if (fi) fi.click(); break; }
       case 'demo': {
         const ds = parseSingleDataset(buildDemo(), 'demo');
